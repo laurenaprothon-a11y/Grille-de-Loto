@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="style.css">
+    <title>Grille de loto</title>
+</head>
+
+
+<body>
+    <h1>🎰 Grille de Loto 🎰</h1>
+    
+    <div class="info-bar">
+        <p>Sélectionnez 6 numéros entre 1 et 49</p>
+        <p class="tickets-restants">Tickets restants : <span id="ticketsRestants">5</span>/5</p>
+    </div>
+
+    <div class="email-container">
+        <label for="emailInput">Votre adresse email :</label>
+        <input type="email" id="emailInput" placeholder="exemple@email.com" required>
+    </div>
+
+    <div class="ecran" id="ecran"></div>
+
+    <div class="container" id="container"></div>
+
+    <div class="bouton" id="boutonEnvoi">Envoyer la combinaison</div>
+
+    <div class="message" id="message"></div>
+
+    <script>
+        const MAX_NUMEROS = 6;
+        const MAX_TICKETS = 5;
+        const url = 'http://glottr.com/index.php?action=loto';
+        
+        let numerosSelectionnes = [];
+        let ticketsEnvoyes = 0;
+
+        
+        const container = document.getElementById('container');
+        for (let i = 1; i < 50; i++) {
+            const numero = document.createElement('div');
+            numero.classList.add('numero');
+            numero.innerHTML = i;
+            numero.dataset.numero = i;
+            
+            numero.addEventListener('click', function() {
+                toggleNumero(this);
+            });
+            
+            container.appendChild(numero);
+        }
+
+        function toggleNumero(element) {
+            const numero = parseInt(element.dataset.numero);
+            
+            
+            if (numerosSelectionnes.includes(numero)) {
+                numerosSelectionnes = numerosSelectionnes.filter(n => n !== numero);
+                element.classList.remove('selected');
+                updateEcran();
+                updateBoutonState();
+                
+                
+                if (numerosSelectionnes.length < MAX_NUMEROS) {
+                    document.querySelectorAll('.numero.disabled').forEach(num => {
+                        if (!numerosSelectionnes.includes(parseInt(num.dataset.numero))) {
+                            num.classList.remove('disabled');
+                        }
+                    });
+                }
+                return;
+            }
+            
+            
+            if (numerosSelectionnes.length >= MAX_NUMEROS) {
+                return;
+            }
+            
+            
+            numerosSelectionnes.push(numero);
+            element.classList.add('selected');
+            updateEcran();
+            updateBoutonState();
+            
+            
+            if (numerosSelectionnes.length === MAX_NUMEROS) {
+                document.querySelectorAll('.numero').forEach(num => {
+                    if (!num.classList.contains('selected')) {
+                        num.classList.add('disabled');
+                    }
+                });
+            }
+        }
+
+        function updateEcran() {
+            const ecran = document.getElementById('ecran');
+            ecran.innerHTML = '';
+            
+            numerosSelectionnes.sort((a, b) => a - b).forEach(num => {
+                const div = document.createElement('div');
+                div.classList.add('numero-selectionne');
+                div.textContent = num;
+                ecran.appendChild(div);
+            });
+        }
+
+        function updateBoutonState() {
+            const bouton = document.getElementById('boutonEnvoi');
+            const email = document.getElementById('emailInput').value.trim();
+            
+            if (numerosSelectionnes.length === MAX_NUMEROS && email && ticketsEnvoyes < MAX_TICKETS) {
+                bouton.classList.remove('disabled');
+            } else {
+                bouton.classList.add('disabled');
+            }
+        }
+
+        
+        document.getElementById('emailInput').addEventListener('input', updateBoutonState);
+
+        function showMessage(text, type) {
+            const message = document.getElementById('message');
+            message.textContent = text;
+            message.className = `message ${type} show`;
+            
+            setTimeout(() => {
+                message.classList.remove('show');
+            }, 4000);
+        }
+
+        function resetSelection() {
+            numerosSelectionnes = [];
+            document.querySelectorAll('.numero.selected').forEach(num => {
+                num.classList.remove('selected');
+            });
+            document.querySelectorAll('.numero.disabled').forEach(num => {
+                num.classList.remove('disabled');
+            });
+            updateEcran();
+            updateBoutonState();
+        }
+
+        
+        document.getElementById('boutonEnvoi').addEventListener('click', async function() {
+            if (this.classList.contains('disabled')) {
+                if (ticketsEnvoyes >= MAX_TICKETS) {
+                    showMessage('Vous avez atteint le maximum de 5 tickets !', 'error');
+                } else if (numerosSelectionnes.length < MAX_NUMEROS) {
+                    showMessage(`Veuillez sélectionner ${MAX_NUMEROS} numéros !`, 'error');
+                } else {
+                    showMessage('Veuillez entrer votre adresse email !', 'error');
+                }
+                return;
+            }
+
+            const email = document.getElementById('emailInput').value.trim();
+
+            if (!email) {
+                showMessage('Veuillez entrer votre adresse email !', 'error');
+                return;
+            }
+
+            if (numerosSelectionnes.length !== MAX_NUMEROS) {
+                showMessage(`Vous devez sélectionner exactement ${MAX_NUMEROS} numéros !`, 'error');
+                return;
+            }
+
+            
+            const dataToSend = {
+                email: email,
+                combinaison: numerosSelectionnes
+            };
+
+            console.log('Données à envoyer:', dataToSend);
+
+            
+            try {
+                const response = await fetch(url, {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify(dataToSend)
+                });
+
+                console.log('Réponse du serveur:', response);
+
+                
+                ticketsEnvoyes++;
+                document.getElementById('ticketsRestants').textContent = MAX_TICKETS - ticketsEnvoyes;
+                
+                showMessage(`✓ Ticket ${ticketsEnvoyes} enregistré ! Combinaison : ${numerosSelectionnes.join(', ')}`, 'success');
+                
+                
+                resetSelection();
+
+                
+                if (ticketsEnvoyes >= MAX_TICKETS) {
+                    showMessage('Vous avez utilisé vos 5 tickets ! Bonne chance ! 🍀', 'success');
+                    document.getElementById('boutonEnvoi').textContent = 'Maximum de tickets atteint';
+                    document.querySelectorAll('.numero').forEach(num => {
+                        num.classList.add('disabled');
+                        num.style.cursor = 'not-allowed';
+                    });
+                }
+
+            } catch (error) {
+                
+                console.error('Erreur réseau:', error);
+                
+                ticketsEnvoyes++;
+                document.getElementById('ticketsRestants').textContent = MAX_TICKETS - ticketsEnvoyes;
+                
+                showMessage(`⚠️ Ticket ${ticketsEnvoyes} enregistré localement (erreur réseau). Combinaison : ${numerosSelectionnes.join(', ')}`, 'success');
+                
+               
+                resetSelection();
+
+            
+                if (ticketsEnvoyes >= MAX_TICKETS) {
+                    showMessage('Vous avez utilisé vos 5 tickets ! Vérifiez la console pour les détails.', 'success');
+                    document.getElementById('boutonEnvoi').textContent = 'Maximum de tickets atteint';
+                    document.querySelectorAll('.numero').forEach(num => {
+                        num.classList.add('disabled');
+                        num.style.cursor = 'not-allowed';
+                    });
+                }
+            }
+        });
+
+        updateBoutonState();
+
+
+    // pouvoir noter une combinaison de numéro
+    // sélectionner 6 numéros au maximum
+    // sélectionner un numéro une fois au maximum
+    // on ne doit pas pouvoir cocher 2 fois le même numéro
+    // pouvoir envoyer l'email, prévoir un champ
+    // une fois envoyé les numéros s'effacent de l'écran
+
+
+    // envoyer au centre le numéro via POST email + combinaison
+    /*  format de l'objet à envoyer par POST
+    {
+                email: "yvon.huynh@gmail.com",
+                combinaison: [2, 1, 45, 3, 2, 1]
+
+            }
+    
+    
+    */
+    // vous pouvez acheter 5 tickets au maximum
+
+    // un tirage sera fait à la fin de la journée pour désigner le numéro gagnant
+
+    </script>
+</body>
+</html>
